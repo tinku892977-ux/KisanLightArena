@@ -1,0 +1,13 @@
+{
+  "appId": "com.kisan.lightarena",
+  "appName": "Kisan Light Arena",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
