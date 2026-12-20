@@ -1,0 +1,86 @@
+name: Build Kisan Light Arena APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Capacitor dependencies
+        run: npm install
+
+      - name: Generate Android project
+        run: npx cap add android
+
+      - name: Configure Android permissions (Camera, Internet, Vibrate)
+        run: |
+          python3 - << 'PYEOF'
+          import pathlib
+          p = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          txt = p.read_text(encoding="utf-8")
+          perms = [
+              '<uses-permission android:name="android.permission.CAMERA" />',
+              '<uses-permission android:name="android.permission.VIBRATE" />',
+              '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',
+              '<uses-feature android:name="android.hardware.camera" android:required="false" />'
+          ]
+          insert = "\n    ".join([perm for perm in perms if perm not in txt])
+          if insert:
+              txt = txt.replace("<application", f"    {insert}\n\n    <application", 1)
+          if 'android:screenOrientation=' not in txt:
+              txt = txt.replace(
+                  'android:name=".MainActivity"',
+                  'android:name=".MainActivity"\n            android:screenOrientation="sensorLandscape"'
+              )
+          p.write_text(txt, encoding="utf-8")
+          PYEOF
+
+      - name: Sync web assets to Android
+        run: npx cap sync android
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Copy APK to root
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk KisanLightArena.apk
+
+      - name: Upload APK as Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KisanLightArena-APK
+          path: KisanLightArena.apk
+
+      - name: Publish APK to GitHub Releases (Direct Download for Friends)
+        uses: softprops/action-gh-release@v2
+        continue-on-error: true
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Kisan Light Arena v1.0.${{ github.run_number }}
+          body: |
+            **Kisan's Light Arena** Android APK (Auto-built via GitHub Actions).
+            Download `KisanLightArena.apk` below and install on Android.
+          files: KisanLightArena.apk
